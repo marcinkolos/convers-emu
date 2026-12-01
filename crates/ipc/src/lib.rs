@@ -425,7 +425,9 @@ impl System {
         self.bus.next_event.min(self.feeder.next_due()).min(r)
     }
     fn inject_can(&mut self, now: u64) {
-        self.feeder.inject_due(now, &mut self.bus);
+        let empty = std::collections::HashMap::new();
+        let seen = self.replay.as_ref().map_or(&empty, |r| &r.last_seen);
+        self.feeder.inject_due_hybrid(now, &mut self.bus, seen);
         if let Some(r) = self.replay.as_mut() {
             r.inject_due(now, &mut self.bus);
             if r.done {

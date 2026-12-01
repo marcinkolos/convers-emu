@@ -243,11 +243,13 @@ pub struct Replay {
     /// per-bus injected frame counters (A = MS-CAN, D = HS-CAN)
     pub injected_ms: u64,
     pub injected_hs: u64,
+    /// time (fIPS cycles) of the last frame the log supplied for each (bus, id); the feeder fills the gaps (see `scenario::Feeder`)
+    pub last_seen: HashMap<(u8, u32), u64>,
 }
 
 impl Replay {
     pub fn start(log: Arc<CanLog>, now_ips: u64, looped: bool) -> Replay {
-        Replay { log, idx: 0, t0_ips: now_ips, looped, done: false, injected: 0, rejected: 0, injected_ms: 0, injected_hs: 0 }
+        Replay { log, idx: 0, t0_ips: now_ips, looped, done: false, injected: 0, rejected: 0, injected_ms: 0, injected_hs: 0, last_seen: HashMap::new() }
     }
     fn due_ips(&self, i: usize) -> u64 {
         self.t0_ips.saturating_add(self.log.frames[i].t_us.saturating_mul(IPS_PER_US))
@@ -266,6 +268,7 @@ impl Replay {
         }
         let idx = if f.bus == b'A' { 0 } else { 1 };
         let ok = bus.can[idx].rx_frame(f.id, &f.data, f.ext, false, now);
+        self.last_seen.insert((f.bus, f.id), now);
         self.injected += 1;
         if f.bus == b'A' { self.injected_ms += 1 } else { self.injected_hs += 1 }
         if !ok {

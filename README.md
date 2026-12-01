@@ -12,7 +12,7 @@ It runs the cluster's own firmware on an emulated CPU, display and CAN buses, so
 - Virtual car (GUI): speed, RPM, fuel, coolant, doors, lights, ignition / power modes, TPMS, speed limiter, cruise control, ACC / forward alert, alarm and park heater (Webasto) state, warnings and pop-ups, steering-wheel keys.
 - Media unit on MS-CAN: radio, CD, iPod, USB, phone (contacts, call lists) and navigation pages answered by a built-in model of the head unit.
 - Radio volume shown in the left panel ("Volume N", for about 3 s after a change); Polish language option (as-built).
-- CAN log recording and replay on both buses (HS-CAN and MS-CAN); formats: `candump -L`, plain `candump`, SavvyCAN CSV, Vector ASC, and the logger text format with timers in ms (`H: id bytes<TAB>Timer: ms`, UTF-8 or UTF-16; `H` = MS-CAN and `L` = HS-CAN by default, the GUI's swap option inverts it).
+- CAN log recording and replay on both buses (HS-CAN and MS-CAN). While a log supplies an ID the built-in feeder stays silent for it, but takes over after 300 ms without a log frame, so gaps in a recording do not trigger the cluster's timeout warnings; formats: `candump -L`, plain `candump`, SavvyCAN CSV, Vector ASC, and the logger text format with timers in ms (`H: id bytes<TAB>Timer: ms`, UTF-8 or UTF-16; `H` = MS-CAN and `L` = HS-CAN by default, the GUI's swap option inverts it).
 - Runs about 6x faster than real time (about 17 million emulated instructions per second).
 
 ## Firmware

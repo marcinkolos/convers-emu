@@ -1,6 +1,7 @@
 //! CAN feeder (keeps the supervised RX frames alive) and the vehicle-signal layer (bit layouts found by fuzzing).
 
 use crate::SysBus;
+use std::collections::HashMap;
 
 #[derive(Clone, Debug)]
 pub struct Msg {
@@ -55,9 +56,13 @@ pub struct Feeder {
     pub clock_base: i64,
     pub clock_base_ips: u64,
     pub clock_serial: u32,
-    /// (bus, id) pairs that are not fed while a CAN log replay supplies them
+    /// (bus, id) pairs that a CAN log replay supplies. Hybrid rule: the feeder stays silent for such an id only while the log sent it
+    /// within `HOLD_IPS`; before the first log frame and in longer gaps the feeder's own frame fills in, so the cluster's timeouts are not hit.
     pub muted: std::collections::HashSet<(u8, u32)>,
 }
+
+/// log silence after which the feeder takes over an id (fIPS cycles; 300 ms)
+pub const HOLD_IPS: u64 = 300_000 * 24;
 
 impl Default for Feeder {
     fn default() -> Self {
@@ -93,11 +98,17 @@ impl Feeder {
     }
 
     pub fn inject_due(&mut self, now: u64, bus: &mut SysBus) {
+        self.inject_due_hybrid(now, bus, &HashMap::new());
+    }
+
+    /// `seen`: last time the replayed log supplied each (bus, id)
+    pub fn inject_due_hybrid(&mut self, now: u64, bus: &mut SysBus, seen: &HashMap<(u8, u32), u64>) {
         if !self.enabled {
             return;
         }
         for m in self.msgs.iter_mut() {
-            let muted = !self.muted.is_empty() && self.muted.contains(&(m.bus, m.id));
+            let key = (m.bus, m.id);
+            let muted = self.muted.contains(&key) && seen.get(&key).map_or(false, |&t| now.saturating_sub(t) < HOLD_IPS);
             while m.next_due <= now {
                 if muted {
                     m.next_due += self.period_ips;
