@@ -1,4 +1,4 @@
-//! Differential-test runner: executes test cases written by the (removed) Python script emu/tests/diff_arm7.py and writes the final states.
+//! Differential-test runner: executes test cases written by an external generator script and writes the final states.
 //!
 //! input : u32 BE ncases, then per case:
 //!         thumb, nsteps, cpsr, pc, r0..r14 (15 words), ncode, code words (ARM word / Thumb halfword in a u32)

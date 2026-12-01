@@ -34,7 +34,7 @@ const SLOT_I2C: usize = 43;
 const SLOT_DSPI: usize = 45;
 const SLOT_ATD: usize = 56;
 
-/// Tunable timing assumptions (not measured on hardware; documented in docs/RUST_CORE.md).
+/// Tunable timing assumptions (not measured on hardware).
 #[derive(Clone, Copy, Debug)]
 pub struct Timing {
     pub flash_n: u32,
@@ -470,11 +470,10 @@ impl System {
 
     /// Apply the vehicle state: CAN payloads (feeder) + battery sense ADC.
     /// As-built options that need an EEPROM change before boot (the cluster restores its RAM shadow of the EEPROM, so the change only takes effect after a reset):
-    /// * tyre pressure monitor: EE 0x162 = 3 (FUN_0002FF16), EE 0x137 b1, EE 0x138 = 0xFF (warning enables: b0/b1 FL/FR severe, b2/b3/b4 RR/FL/FR soft, b5..b7 system),
-    ///   EE 0x139 b3..5 (RR severe, RL severe, RL soft), EE 0x126 b1 (Check Tyre Pressures)
-    /// * speed limiter page: EE 0x169 = 2 (FUN_0003000C), EE 0x131 b1
-    /// * cruise control pages: EE 0x154 = 2, EE 0x131 b2; adaptive cruise (ACC) pages: EE 0x154 = 3
-    /// * alarm menu: EE 0x150 = 2, EE 0x15A = 2; park heater (Webasto): EE 0x153 = 3
+    /// * tyre pressure monitor (warning enables for the four wheels and the system, check tyre pressures page)
+    /// * speed limiter page
+    /// * cruise control pages; adaptive cruise (ACC) pages
+    /// * alarm menu; park heater (Webasto)
     /// The original bytes are restored when an option is switched off.
     pub fn set_asbuilt(&mut self, tpms: bool, limiter: bool, cruise: bool, acc: bool, alarm: bool, heater: bool) {
         if (tpms, limiter, cruise, acc, alarm, heater) == self.asbuilt_applied {
@@ -496,15 +495,15 @@ impl System {
             patches.extend([(0x154, 2, 0xFF), (0x131, 0x04, 0)]);
         }
         if acc {
-            // adaptive cruise: EE 0x154 = 3 (FUN_0002FE6A) replaces the plain cruise control value
+            // adaptive cruise replaces the plain cruise control value
             patches.extend([(0x154, 3, 0xFF), (0x131, 0x04, 0)]);
         }
         if alarm {
-            // alarm menu: EE 0x150 in {2,3,4} and EE 0x15A = 2 (FUN_0002FCF0), EE 0x136 b0
+            // alarm menu (as-built values above)
             patches.extend([(0x150, 2, 0xFF), (0x15A, 2, 0xFF), (0x136, 0x01, 0)]);
         }
         if heater {
-            // park heater: EE 0x153 = 3 (FUN_0002FE32), EE 0x135 b3
+            // park heater (as-built value above)
             patches.extend([(0x153, 3, 0xFF), (0x135, 0x08, 0)]);
         }
         for (a, v, replace) in patches {
@@ -578,8 +577,8 @@ impl System {
         self.bus.adc[scenario::ADC_BATTERY] = car.battery_raw();
     }
 
-    /// Set the status-bar clock by writing the firmware's software-RTC fields (minute 0x40008E11, hour 0x40008E12).
-    /// This is the display clock only (the cluster keeps its own persisted time base in NVM; see docs/NVM_MAP.md).
+    /// Set the status-bar clock by writing the firmware's software-RTC fields (minute and hour).
+    /// This is the display clock only (the cluster keeps its own persisted time base in its EEPROM).
     pub fn set_clock(&mut self, hour: u8, minute: u8) {
         self.poke(0x4000_8E11, 1, minute as u32 % 60);
         self.poke(0x4000_8E12, 1, hour as u32 % 24);
@@ -587,7 +586,7 @@ impl System {
 
     /// Force every multimedia menu entry visible and enabled (CD, CD Changer, Navigation, SD card, Radio, Auxiliary input, Phone and the four
     /// Auxiliary sub-items iPod, USB, BT Audio, Line In) by patching the firmware's visibility / disabled predicate functions to constant results
-    /// (`movs r0,#1 ; bx lr` / `movs r0,#0 ; bx lr`).  The real conditions (unit handshakes over bus A) are only partly decoded, see docs/CAN_SIGNALS.md.
+    /// (`movs r0,#1 ; bx lr` / `movs r0,#0 ; bx lr`).  The real conditions (unit handshakes over bus A) are only partly decoded.
     pub fn set_full_media_menu(&mut self, on: bool) {
         if on == self.media_patch.is_some() {
             return;
@@ -732,7 +731,7 @@ impl System {
             return;
         }
         if self.peek(0x4000_7DD4 + 0x28 * 3 + 0x1E, 2) == 28 {
-            // radio station list on screen: band from 0x4000197F (1 FM2, 2 FM3, 3 FM-AST, 5 FM1, 6 MW, 7 LW), cursor (1-based) from 0x40009A53
+            // radio station list on screen: band (1 FM2, 2 FM3, 3 FM-AST, 5 FM1, 6 MW, 7 LW), cursor (1-based)
             let band = match self.peek(0x4000_197F, 1) { 5 => 1, 1 => 2, 2 => 3, 3 => 4, 7 => 5, 6 => 6, _ => 0 };
             if band != 0 {
                 self.list_seen = Some((band, self.peek(0x4000_9A53, 1) as usize));
@@ -862,7 +861,7 @@ impl System {
     }
 
     /// The display as RGBA (400x240): the front buffer = page 0 (0x20200000; page 1 at 0x20217700 is the back buffer the firmware composes in),
-    /// rotated 180 degrees, palette = emWin GUI_COLOR 0x00BBGGRR at 0x400013F4.
+    /// rotated 180 degrees, palette = emWin GUI_COLOR 0x00BBGGRR.
     pub fn framebuffer_rgba(&self, out: &mut Vec<u8>) {
         const W: usize = 400;
         const H: usize = 240;

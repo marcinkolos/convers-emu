@@ -1,4 +1,4 @@
-//! MAC7100 peripheral models (register level), ported from the validated Python models (emu/ipc/devices.py).
+//! MAC7100 peripheral models (register level), validated against an earlier reference implementation.
 //! All times are in fIPS cycles (fsys / 2). Register values are logical big-endian values.
 
 pub const SRC_CRG: usize = 18;

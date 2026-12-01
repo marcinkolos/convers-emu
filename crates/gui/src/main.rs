@@ -477,7 +477,7 @@ impl eframe::App for App {
                 }
                 egui::CollapsingHeader::new("Multimedia unit (bus A): source Radio / CD").default_open(true).show(ui, |ui| {
                     ui.horizontal(|ui| {
-                        changed |= ui.checkbox(&mut self.car.media, "multimedia unit (bus A)").on_hover_text("RX 0x2E3 = 2, RX 0x4D0 B0 = 0x50: Radio + Auxiliary input in the main menu. Needs the radio-equipped EEPROM (EE 0x163 = 2): use the button below").changed();
+                        changed |= ui.checkbox(&mut self.car.media, "multimedia unit (bus A)").on_hover_text("RX 0x2E3 = 2, RX 0x4D0 B0 = 0x50: Radio + Auxiliary input in the main menu. Needs the gateway-enabled EEPROM: use the button below").changed();
                         for (v, name) in [(0u8, "no disc"), (2, "CD"), (3, "CD changer")] {
                             if ui.selectable_label(self.car.disc == v, name).on_hover_text("RX 0x4D0 B1 bits 6-7").clicked() {
                                 self.car.disc = v;
@@ -798,7 +798,7 @@ impl eframe::App for App {
                     });
                 });
                 egui::CollapsingHeader::new("Tyre pressure monitor (TPMS)").show(ui, |ui| {
-                    if ui.checkbox(&mut self.car.tpms, "TPMS fitted (as-built: EE 0x162 = 3, EE 0x137 b1, EE 0x138, EE 0x139, EE 0x126 b1) - resets the emulator").on_hover_text("Patches the EEPROM image before boot (the cluster restores its RAM shadow of the EEPROM, so this needs a reset); unchecking resets with the original EEPROM. Warnings come from RX 0x280 B6/B7 (3 bits per wheel), B0 and RX 0x260 B6 b5 on bus D.").changed() {
+                    if ui.checkbox(&mut self.car.tpms, "TPMS fitted (as-built) - resets the emulator").on_hover_text("Patches the EEPROM image before boot (the cluster restores its RAM shadow of the EEPROM, so this needs a reset); unchecking resets with the original EEPROM. Warnings come from RX 0x280 B6/B7 (3 bits per wheel), B0 and RX 0x260 B6 b5 on bus D.").changed() {
                         changed = true;
                         let p = if self.eeprom_path.trim().is_empty() { None } else { Some(std::path::PathBuf::from(self.eeprom_path.trim())) };
                         let _ = self.tx.send(Cmd::Car(self.car.clone())); // the reset boots with this car state (as-built EEPROM patch before boot)
@@ -830,7 +830,7 @@ impl eframe::App for App {
                     }
                 });
                 egui::CollapsingHeader::new("Speed limiter / cruise control").show(ui, |ui| {
-                    if ui.checkbox(&mut self.car.speed_limiter_fitted, "speed limiter fitted (as-built EE 0x169 = 2, EE 0x131 b1) - resets the emulator").on_hover_text("Patches the EEPROM image before boot (reset needed). The left panel then shows the Speed Limiter page: RX 0x078 B7[7:6] = 2 Standby / 3 active, B3 b7, B1 b5. The set speed (\"SET km/h\" value) is not mapped yet.").changed() {
+                    if ui.checkbox(&mut self.car.speed_limiter_fitted, "speed limiter fitted (as-built) - resets the emulator").on_hover_text("Patches the EEPROM image before boot (reset needed). The left panel then shows the Speed Limiter page: RX 0x078 B7[7:6] = 2 Standby / 3 active, B3 b7, B1 b5. The set speed (\"SET km/h\" value) is not mapped yet.").changed() {
                         changed = true;
                         let p = if self.eeprom_path.trim().is_empty() { None } else { Some(std::path::PathBuf::from(self.eeprom_path.trim())) };
                         let _ = self.tx.send(Cmd::Car(self.car.clone())); // the reset boots with this car state (as-built EEPROM patch before boot)
@@ -847,7 +847,7 @@ impl eframe::App for App {
                     }
                 });
                 egui::CollapsingHeader::new("Cruise control").show(ui, |ui| {
-                    if ui.checkbox(&mut self.car.cruise_fitted, "cruise control fitted (as-built EE 0x154 = 2, EE 0x131 b2) - resets the emulator").on_hover_text("Patches the EEPROM image before boot (reset needed). The left panel then shows the Cruise Control page (speed + Standby / Active): RX 0x048 B2[7:6] = 2 Standby / 3 Active with B0[7:6] != 0. The real car only enables cruise control above ~30 km/h; set a speed of 50 km/h or more in the vehicle state.").changed() {
+                    if ui.checkbox(&mut self.car.cruise_fitted, "cruise control fitted (as-built) - resets the emulator").on_hover_text("Patches the EEPROM image before boot (reset needed). The left panel then shows the Cruise Control page (speed + Standby / Active): RX 0x048 B2[7:6] = 2 Standby / 3 Active with B0[7:6] != 0. The real car only enables cruise control above ~30 km/h; set a speed of 50 km/h or more in the vehicle state.").changed() {
                         changed = true;
                         let p = if self.eeprom_path.trim().is_empty() { None } else { Some(std::path::PathBuf::from(self.eeprom_path.trim())) };
                         let _ = self.tx.send(Cmd::Car(self.car.clone()));
@@ -863,7 +863,7 @@ impl eframe::App for App {
                         });
                     }
                     ui.separator();
-                    if ui.checkbox(&mut self.car.acc_fitted, "adaptive cruise control ACC / Forward Alert (as-built EE 0x154 = 3) - resets the emulator").on_hover_text("Patches the EEPROM image before boot (reset needed); replaces the plain cruise control. RX 0x048 B2[7:6] = state, the signals the ACC module needs are marked valid in RX 0x040 / 0x010 / 0x050 / 0x084.").changed() {
+                    if ui.checkbox(&mut self.car.acc_fitted, "adaptive cruise control ACC / Forward Alert (as-built) - resets the emulator").on_hover_text("Patches the EEPROM image before boot (reset needed); replaces the plain cruise control. RX 0x048 B2[7:6] = state, the signals the ACC module needs are marked valid in RX 0x040 / 0x010 / 0x050 / 0x084.").changed() {
                         changed = true;
                         let p = if self.eeprom_path.trim().is_empty() { None } else { Some(std::path::PathBuf::from(self.eeprom_path.trim())) };
                         let _ = self.tx.send(Cmd::Car(self.car.clone()));
@@ -899,7 +899,7 @@ impl eframe::App for App {
                     }
                 });
                 egui::CollapsingHeader::new("Alarm / park heater (Webasto)").show(ui, |ui| {
-                    if ui.checkbox(&mut self.car.alarm_fitted, "alarm system fitted (as-built EE 0x150 = 2, EE 0x15A = 2) - resets the emulator").on_hover_text("Patches the EEPROM image before boot (reset needed). Adds Settings -> Setup -> Alarm: Full guard / Reduced (radio buttons) and Ask on exit (check box, stored in the cluster's own EEPROM).").changed() {
+                    if ui.checkbox(&mut self.car.alarm_fitted, "alarm system fitted (as-built) - resets the emulator").on_hover_text("Patches the EEPROM image before boot (reset needed). Adds Settings -> Setup -> Alarm: Full guard / Reduced (radio buttons) and Ask on exit (check box, stored in the cluster's own EEPROM).").changed() {
                         changed = true;
                         let p = if self.eeprom_path.trim().is_empty() { None } else { Some(std::path::PathBuf::from(self.eeprom_path.trim())) };
                         let _ = self.tx.send(Cmd::Car(self.car.clone()));
@@ -911,7 +911,7 @@ impl eframe::App for App {
                         changed |= ui.checkbox(&mut self.car.alarm_service, "warning: Alarm system service required").on_hover_text("RX 0x110 B7[7:4] != 0 (msg 90 / 142)").changed();
                     }
                     ui.separator();
-                    if ui.checkbox(&mut self.car.heater_fitted, "park heater / Webasto fitted (as-built EE 0x153 = 3) - resets the emulator").on_hover_text("Patches the EEPROM image before boot (reset needed). Adds Settings -> Park heater (Time 1, Time 2, Once, Active now; only in power mode 6) and Setup -> Aux. heater. The timers and check marks are the cluster's own state; its requests go out in TX 0x230.").changed() {
+                    if ui.checkbox(&mut self.car.heater_fitted, "park heater / Webasto fitted (as-built) - resets the emulator").on_hover_text("Patches the EEPROM image before boot (reset needed). Adds Settings -> Park heater (Time 1, Time 2, Once, Active now; only in power mode 6) and Setup -> Aux. heater. The timers and check marks are the cluster's own state; its requests go out in TX 0x230.").changed() {
                         changed = true;
                         let p = if self.eeprom_path.trim().is_empty() { None } else { Some(std::path::PathBuf::from(self.eeprom_path.trim())) };
                         let _ = self.tx.send(Cmd::Car(self.car.clone()));

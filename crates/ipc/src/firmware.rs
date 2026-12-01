@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 
 const MAIN_ADDR: u32 = 0x0000_5000;
 const FLASH_ADDR: u32 = 0x3000_0000;
-/// factory-default NVM content = initial values of the RAM shadow (.data image in the application): EE 0x000..0x65F and EE 0x708..0x7FF
+/// factory-default EEPROM content: the initial values the firmware keeps in RAM (taken from the application image)
 const ROM_DEF_A: usize = 0xC1D60;
 const ROM_DEF_B: usize = 0xC23C4;
 const EE_SIZE: usize = 2048;
@@ -114,7 +114,7 @@ impl Firmware {
         img
     }
 
-    /// Default image with the gateway enabled (EE 0x163 = 2): FlexCAN_A (MS-CAN) is serviced, needed for radio / multimedia.
+    /// Default image with the gateway enabled: FlexCAN_A (MS-CAN) is serviced, needed for radio / multimedia.
     pub fn gateway_eeprom(&self) -> Vec<u8> {
         let mut img = self.default_eeprom();
         img[0x163] = 2;
@@ -136,7 +136,7 @@ fn csum(img: &[u8]) -> u16 {
     img[..CSUM_LEN].chunks(2).fold(0u16, |s, w| s.wrapping_add(u16::from_be_bytes([w[0], w[1]])))
 }
 
-/// make the 16-bit word sum of EE 0x000..0x113 zero by setting the checksum word at EE 0x008
+/// make the 16-bit word sum of the header zone zero by setting the checksum word
 pub fn fix_checksum(img: &mut [u8]) {
     img[CSUM_POS] = 0;
     img[CSUM_POS + 1] = 0;

@@ -1,6 +1,6 @@
 //! ARM7TDMI (ARMv4T) interpreter: ARM + Thumb, big-endian memory, banked registers, exceptions, cycle counting.
 //!
-//! Design goals (see docs/RUST_CORE.md):
+//! Design goals:
 //!  * exact ARM7TDMI semantics (no ARMv5 instructions: BLX/CLZ/LDRD... are UNDEFINED, as on the real core),
 //!  * every bus access passes the CPU cycle counter so peripherals see precise time,
 //!  * interrupts are sampled before each instruction (FIQ/IRQ latency is one instruction, like the real core),

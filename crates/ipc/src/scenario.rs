@@ -1,4 +1,4 @@
-//! CAN feeder (keeps the supervised RX frames alive) and the vehicle-signal layer (bit layouts found by fuzzing, docs/CAN_SIGNALS.md).
+//! CAN feeder (keeps the supervised RX frames alive) and the vehicle-signal layer (bit layouts found by fuzzing).
 
 use crate::SysBus;
 
@@ -180,7 +180,7 @@ pub struct CarState {
     pub clock: Option<i64>,
     pub clock_run: bool,
     pub clock_serial: u32,
-    /// multimedia unit present (bus A, needs an EEPROM with EE 0x163 >= 2 and the gateway enabled, e.g. work/nvm/eeprom_gateway.bin):
+    /// multimedia unit present (bus A, needs the gateway-enabled EEPROM (`gateway`)):
     /// RX 0x2E3 = 2 and RX 0x4D0 B0 high nibble = 5 enable the Radio and Auxiliary input items of the main menu
     pub media: bool,
     /// show every multimedia menu entry (forced by patching the firmware's visibility predicates, see System::set_full_media_menu); implies `media`
@@ -193,19 +193,19 @@ pub struct CarState {
     pub parking: bool,
     pub pdc_rear: [u8; 4],
     pub pdc_front: [u8; 4],
-    /// tyre pressure monitor fitted (as-built: EE 0x162 = 3, EE 0x137 b1, EE 0x138, EE 0x139 b3..5, EE 0x126 b1 - set by `System::set_asbuilt`)
+    /// tyre pressure monitor fitted (as-built, set by `System::set_asbuilt`)
     pub tpms: bool,
     /// per wheel [front left, front right, rear right, rear left] (RX 0x280 B6/B7, 3 bits each): 0 OK, 1 "Check .. tyre", 2 "Check .. tyre !" (OK popup), 3 sensor invalid (no warning)
     pub tyres: [u8; 4],
     /// bit0 "Check Tyre Pressures" popup (0x280 B6 b6), bit1 "Tyre monitor malfunction" (B0 b3), bit2 "Tyre sensors not detected" popup (B0 b7), bit3 "Inflate tyres for high speed" (0x280 B0 b5 + 0x260 B6 b5)
     pub tpms_flags: u8,
-    /// speed limiter / cruise page fitted (as-built EE 0x169 = 2, EE 0x131 b1; needs a reset) and its state: 0 off, 1 "Speed Limiter / Standby" page, 2 "Speed Limiter" page (RX 0x078 B7[7:6] = 2 / 3, B3 b7, B1 b5)
+    /// speed limiter / cruise page fitted (as-built; needs a reset) and its state: 0 off, 1 "Speed Limiter / Standby" page, 2 "Speed Limiter" page (RX 0x078 B7[7:6] = 2 / 3, B3 b7, B1 b5)
     pub speed_limiter_fitted: bool,
     pub speed_limiter: u8,
-    /// cruise control fitted (as-built EE 0x154 = 2, EE 0x131 b2; needs a reset) and its state: 0 off, 1 "Cruise Control / Standby", 2 "Cruise Control / Active" (RX 0x048 B2[7:6] = 2 / 3 with B0[7:6] != 0; the page only appears above ~30 km/h in the real car, here at any speed)
+    /// cruise control fitted (as-built; needs a reset) and its state: 0 off, 1 "Cruise Control / Standby", 2 "Cruise Control / Active" (RX 0x048 B2[7:6] = 2 / 3 with B0[7:6] != 0; the page only appears above ~30 km/h in the real car, here at any speed)
     pub cruise_fitted: bool,
     pub cruise: u8,
-    /// adaptive cruise control (ACC) fitted (as-built EE 0x154 = 3; needs a reset). `cruise` is then the ACC state (0 off, 1 Standby, 2 Active).
+    /// adaptive cruise control (ACC) fitted (as-built; needs a reset). `cruise` is then the ACC state (0 off, 1 Standby, 2 Active).
     /// Valid-signal bits: RX 0x048 B0[7:6], 0x040 B0[3:2], 0x010 B5, 0x050 B3 b2 + B6 b4, 0x084 B4 b0.
     pub acc_fitted: bool,
     /// ACC set speed as shown on the page (km/h, 0 = none): RX 0x040 B3 b0 + B4 = round(2 * (km/h - 2) / 1.03)
@@ -219,7 +219,7 @@ pub struct CarState {
     /// ACC / Forward Alert warnings: bit0 Forward Alert malfunction (458), bit1 Clean radar sensor (459), bit2 Forward Alert malfunction (460),
     /// bit3 ACC malfunction (461), bit4 ACC unavailable (462), bit5 ACC radar aligning (463)
     pub acc_warn: u8,
-    /// alarm system fitted (as-built EE 0x150 = 2, EE 0x15A = 2; needs a reset): Settings -> Setup -> Alarm menu (Full guard / Reduced / Ask on exit)
+    /// alarm system fitted (as-built; needs a reset): Settings -> Setup -> Alarm menu (Full guard / Reduced / Ask on exit)
     pub alarm_fitted: bool,
     /// alarm guard mode "Reduced" (interior scan off) instead of "Full guard": RX 0x4E2 B6[4:2] bit 0 (the cluster's menu follows it; selecting a mode in the menu
     /// makes the emulator follow the request the cluster sends in RX/TX 0x067 B0[6:5] = 1 reduced / 2 full)
@@ -228,8 +228,8 @@ pub struct CarState {
     pub alarm_triggered: bool,
     /// alarm system service required warning (msg 90 / 142): RX 0x110 B7[7:4] != 0
     pub alarm_service: bool,
-    /// auxiliary / park heater (Webasto) fitted (as-built EE 0x153 = 3; needs a reset): Settings -> Park heater (Time 1, Time 2, Once, Active now) and Setup -> Aux. heater.
-    /// The park heater functions only work in power mode 6 (RUN with engine not started, FUN_0002091A != 7)
+    /// auxiliary / park heater (Webasto) fitted (as-built; needs a reset): Settings -> Park heater (Time 1, Time 2, Once, Active now) and Setup -> Aux. heater.
+    /// The park heater functions only work in power mode 6 (RUN with engine not started, i.e. not power mode 7)
     pub heater_fitted: bool,
     /// heater running ("Aux. Heater on" message 278/279/450): RX 0x200 B1[6:4] != 0
     pub heater_on: bool,
@@ -250,7 +250,7 @@ pub enum WheelKey {
     Ok,
 }
 
-/// CAN bits found by fuzzing (docs/CAN_SIGNALS.md): (label, bus-D id, byte, bit).  `desc` is what is certain; unknown meanings are labelled as such.
+/// CAN bits found by fuzzing: (label, bus-D id, byte, bit).  `desc` is what is certain; unknown meanings are labelled as such.
 pub const SIGNAL_BITS: &[(&str, u32, usize, u8)] = &[
     ("warning: Water detected in fuel", 0x200, 5, 6),
     ("warning: Front lights malfunction", 0x200, 6, 3),
@@ -271,7 +271,7 @@ pub const SIGNAL_BITS: &[(&str, u32, usize, u8)] = &[
     ("lamp 6 OFF (on by default; name unknown)", 0x08B, 7, 4),
 ];
 
-/// CD player states the cluster can display (label, RX 0x2D8 B1, RX 0x2DC B0).  Verified on screen (docs/CAN_SIGNALS.md); the PLAYING page with the disc
+/// CD player states the cluster can display (label, RX 0x2D8 B1, RX 0x2DC B0).  Verified on screen; the PLAYING page with the disc
 /// graphic and track information is not reachable yet.
 pub const CD_STATES: &[(&str, u8, u8)] = &[
     ("CD (title only)", 0x00, 0x00),
@@ -285,9 +285,9 @@ pub const CD_STATES: &[(&str, u8, u8)] = &[
     ("CD not readable", 0x06, 0x00),
 ];
 
-/// ADC channel that senses the supply voltage that senses the supply voltage: tenths of volt = raw*200/1024 + 7 (docs/IO_MAP.md)
+/// ADC channel that senses the supply voltage: tenths of volt = raw*200/1024 + 7
 pub const ADC_BATTERY: usize = 9;
-/// Wheel pulses per km seen by the cluster. Calibrated on the emulated default NVM (4000 pulses -> +8 trip counts); see docs/UI_ENGINE.md.
+/// Wheel pulses per km seen by the cluster. Calibrated on the default EEPROM (4000 pulses -> +8 trip counts).
 pub const PULSES_PER_KM: f64 = 50_000.0;
 
 impl Default for CarState {
@@ -319,8 +319,8 @@ impl CarState {
         // RX 0x110: vehicle mode (0 = none, 7 = normal)
         f.set_payload(b'D', 0x110, &[0, 0, 0, 0, 0, 0, self.mode_110, 0]);
         // RX 0x220 B2 bits 2 and 3 = signal-valid flags of the engine-status part of this message: if they are missing (or the message times out)
-        // the cluster raises 'Engine malfunction' (FUN_000391D0, warning entry 13) - found by RAM-diff, verified on screen.
-        // RX 0x220: outside temperature, raw10 = (B6&3)<<8 | B7, degC = raw/4 - 128, valid when B6 bit5 is set (verified by RAM/screen sweep)
+        // the cluster raises 'Engine malfunction' (warning entry 13), verified on screen.
+        // RX 0x220: outside temperature, raw10 = (B6&3)<<8 | B7, degC = raw/4 - 128, valid when B6 bit5 is set (verified on screen)
         match self.ambient_c {
             Some(t) => {
                 let raw = (((t + 128.0) * 4.0).round() as i32).clamp(0, 1023) as u16;
@@ -399,7 +399,7 @@ impl CarState {
             }
             {
                 // RX 0x4E2: front left B6:B7, front right B4:B5, rear left B2:B3, rear right B0:B1 (low 2 bits of the high byte + the low byte = 10 bits)
-                // the cluster shows round((raw >> 1) * 21.5686 / 100) / 10 bar (FUN_00053F3E), i.e. 92.73 counts per bar; above raw 310 (3.3 bar) it shows 3.3 (overload)
+                // the cluster shows round((raw >> 1) * 21.5686 / 100) / 10 bar, i.e. 92.73 counts per bar; above raw 310 (3.3 bar) it shows 3.3 (overload)
                 let raw = |bar: f32| -> u16 { ((bar.clamp(0.0, 3.3) * 92.727).round() as u16).min(0x3FF) };
                 let (fl, fr, rr, rl) = (raw(self.tyre_bar[0]), raw(self.tyre_bar[1]), raw(self.tyre_bar[2]), raw(self.tyre_bar[3]));
                 f.set_payload(b'D', 0x4E2, &[(rr >> 8) as u8, rr as u8, (rl >> 8) as u8, rl as u8, (fr >> 8) as u8, fr as u8, (fl >> 8) as u8, fl as u8]);
@@ -445,8 +445,8 @@ impl CarState {
             f.set_payload(b'A', 0x2E3, &[0x00]);
             f.set_payload(b'A', 0x4D0, &[0, 0, 0, 0]);
         }
-        // headlights: the pictogram draws the beams (bitmap 205) only if RX 0x050 B7 bit7 is set (gate byte 0x40007A62), RX 0x040 B0[1:0] >= 2 and no
-        // front-light fault is active (FUN_00019A10); value 2 = short beams, 3 = long beams
+        // headlights: the pictogram draws the beams (bitmap 205) only if RX 0x050 B7 bit7 is set, RX 0x040 B0[1:0] >= 2 and no
+        // front-light fault is active; value 2 = short beams, 3 = long beams
         if self.lights != 0 {
             if let Some(m) = f.msgs.iter().find(|m| m.bus == b'D' && m.id == 0x050) {
                 let mut d = m.data;
