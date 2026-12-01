@@ -159,9 +159,9 @@ fn emu_thread(fw: Firmware, rx: mpsc::Receiver<Cmd>, shared: Arc<Shared>, ctx: e
                 }
                 Cmd::LogLoad { path, swap } => {
                     match std::fs::read(resolve(&path)) {
-                        Ok(b) => match ipc::canlog::CanLog::parse(&String::from_utf8_lossy(&b), swap) {
-                            Ok(l) => {
-                                log_msg = format!("loaded {} frames: HS-CAN {}, MS-CAN {}, {:.1} s, {} ids", l.frames.len(), l.count(b'D'), l.count(b'A'), l.duration_us() as f64 / 1e6, l.rx_ids().len());
+                        Ok(b) => match ipc::canlog::CanLog::parse_bytes_noted(&b, swap) {
+                            Ok((l, note)) => {
+                                log_msg = format!("loaded {} frames: HS-CAN {}, MS-CAN {}, {:.1} s, {} ids{}", l.frames.len(), l.count(b'D'), l.count(b'A'), l.duration_us() as f64 / 1e6, l.rx_ids().len(), if note.is_empty() { String::new() } else { format!(" | {note}") });
                                 loaded = Some(std::sync::Arc::new(l));
                             }
                             Err(e) => log_msg = format!("log error: {e}"),
@@ -1091,7 +1091,7 @@ impl eframe::App for App {
                 ui.label("Replay a recorded drive: every frame is fed into the cluster at its recorded time (HS-CAN = bus D, MS-CAN = bus A). MS-CAN needs the gateway EEPROM image (bus A is only serviced with it).");
                 ui.horizontal(|ui| {
                     ui.label("log file:");
-                    ui.add(egui::TextEdit::singleline(&mut self.log_path).desired_width(190.0)).on_hover_text("candump -L / candump -t a, SavvyCAN CSV or Vector ASC. Interface names containing ms = MS-CAN, hs = HS-CAN; otherwise the first interface (can0 / bus 0 / channel 1) = HS-CAN, the second = MS-CAN.");
+                    ui.add(egui::TextEdit::singleline(&mut self.log_path).desired_width(190.0)).on_hover_text("candump -L / candump -t a, SavvyCAN CSV, Vector ASC or the logger text format (H: id bytes Timer: ms, UTF-8 or UTF-16). Timer format: H = MS-CAN, L = HS-CAN unless swap is set. Interface names containing ms = MS-CAN, hs = HS-CAN; otherwise the first interface (can0 / bus 0 / channel 1) = HS-CAN, the second = MS-CAN.");
                     if ui.button("Load").clicked() {
                         let _ = self.tx.send(Cmd::LogLoad { path: self.log_path.clone(), swap: self.log_swap });
                     }

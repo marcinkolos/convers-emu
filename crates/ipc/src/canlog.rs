@@ -8,6 +8,7 @@
 //! (`(1234.567890)  can0  123   [3]  11 22 33`), SavvyCAN CSV (`Time Stamp,ID,Extended,Dir,Bus,LEN,D1..D8`) and Vector ASC
 //! (`  0.016000 1  123  Rx  d 3 11 22 33`).  Written format: `candump -L` with the interface names `hs` / `ms`; frames sent by the cluster
 //! itself get the suffix `_tx` (`hs_tx`, `ms_tx`) and are not replayed into it.
+//! Timer format (logger text, UTF-16 or UTF-8): `H: 364 7F 00 00 00 00 00 03 00	Timer: 53` with the timer in ms; `H:` = MS-CAN and `L:` = HS-CAN by default.
 
 use crate::devices::TapFrame;
 use crate::SysBus;
@@ -313,6 +314,110 @@ impl Replay {
     }
 }
 
+/// Decode the bytes of a log file: UTF-16 (BOM FF FE or FE FF) or UTF-8 (optional BOM).
+pub fn decode_text(bytes: &[u8]) -> String {
+    let utf16 = |b: &[u8], be: bool| -> String {
+        let units: Vec<u16> = b.chunks_exact(2).map(|c| if be { u16::from_be_bytes([c[0], c[1]]) } else { u16::from_le_bytes([c[0], c[1]]) }).collect();
+        String::from_utf16_lossy(&units)
+    };
+    if bytes.starts_with(&[0xFF, 0xFE]) {
+        utf16(&bytes[2..], false)
+    } else if bytes.starts_with(&[0xFE, 0xFF]) {
+        utf16(&bytes[2..], true)
+    } else {
+        String::from_utf8_lossy(bytes.strip_prefix(&[0xEF, 0xBB, 0xBF]).unwrap_or(bytes)).into_owned()
+    }
+}
+
+/// Bus of a line prefix in the timer format: `H:` / `L:`. Default: `H` = MS-CAN, `L` = HS-CAN (`L` carries the cluster's HS-CAN
+/// messages, e.g. 0x048 / 0x078 / 0x084); `swap` inverts it.
+fn timer_bus(prefix: u8, swap: bool) -> Option<u8> {
+    let bus = match prefix.to_ascii_uppercase() {
+        b'H' => b'A',
+        b'L' => b'D',
+        _ => return None,
+    };
+    Some(if swap { if bus == b'A' { b'D' } else { b'A' } } else { bus })
+}
+
+/// Timer format: `H: 364 7F 00 00 00 00 00 03 00\tTimer: 53` (one line per frame, timer in ms, blank lines between bursts).
+/// A timer that goes backwards starts a new recording segment: it is appended after the previous one (100 ms gap).
+/// A frame without a timer keeps the time of the previous frame. Returns the log and a short note about what was found.
+fn parse_timer(text: &str, swap: bool) -> Result<(CanLog, String), String> {
+    let mut frames: Vec<LogFrame> = Vec::new();
+    let (mut seg_offset_us, mut seg_end_us, mut last_ms): (u64, u64, Option<u64>) = (0, 0, None);
+    let (mut cur_us, mut untimed, mut restarts, mut bad) = (0u64, 0usize, 0usize, 0usize);
+    for raw in text.lines() {
+        let line = raw.trim().trim_start_matches('\u{feff}');
+        if line.is_empty() {
+            continue;
+        }
+        let bytes = line.as_bytes();
+        let bus = match (bytes.get(1), timer_bus(bytes[0], swap)) {
+            (Some(b':'), Some(bus)) => bus,
+            _ => {
+                bad += 1;
+                continue;
+            }
+        };
+        let (head, timer) = match line.split_once("Timer:") {
+            Some((h, t)) => (h, t.trim().parse::<u64>().ok()),
+            None => (line, None),
+        };
+        let mut it = head[2..].split_whitespace();
+        let (id_tok, data_toks) = (it.next(), it.collect::<Vec<_>>());
+        let Some((id, ext)) = id_tok.and_then(parse_id) else {
+            bad += 1;
+            continue;
+        };
+        let Some(data) = parse_hex_bytes(&data_toks.concat()) else {
+            bad += 1;
+            continue;
+        };
+        match timer {
+            Some(ms) => {
+                if last_ms.map_or(false, |l| ms < l) {
+                    restarts += 1;
+                    seg_offset_us = seg_end_us + 100_000;
+                }
+                last_ms = Some(ms);
+                cur_us = seg_offset_us + ms * 1000;
+                seg_end_us = seg_end_us.max(cur_us);
+            }
+            None => untimed += 1,
+        }
+        frames.push(LogFrame { t_us: cur_us, bus, id, ext, tx: false, data });
+    }
+    if frames.is_empty() {
+        return Err("no frames parsed (timer format)".into());
+    }
+    let (hs, ms) = (frames.iter().filter(|f| f.bus == b'D').count(), frames.iter().filter(|f| f.bus == b'A').count());
+    let note = format!(
+        "timer format: {} frames (HS-CAN {hs}, MS-CAN {ms}), {} untimed (kept at the previous time), {} timer restart(s) joined as new segments, {bad} lines skipped",
+        frames.len(),
+        untimed,
+        restarts
+    );
+    Ok((CanLog { frames }, note))
+}
+
+impl CanLog {
+    /// Parse the raw bytes of a log file (any supported encoding, see `decode_text`).
+    pub fn parse_bytes(bytes: &[u8], swap: bool) -> Result<CanLog, String> {
+        Self::parse(&decode_text(bytes), swap)
+    }
+
+    /// Like `parse_bytes`, also returning a note for the timer format (empty for the other formats).
+    pub fn parse_bytes_noted(bytes: &[u8], swap: bool) -> Result<(CanLog, String), String> {
+        let text = decode_text(bytes);
+        let first = text.lines().map(|l| l.trim().trim_start_matches('\u{feff}')).find(|l| !l.is_empty());
+        if first.map_or(false, |l| l.len() > 1 && l.as_bytes()[1] == b':' && timer_bus(l.as_bytes()[0], swap).is_some()) {
+            return parse_timer(&text, swap);
+        }
+        Ok((Self::parse(&text, swap)?, String::new()))
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -353,5 +458,35 @@ mod tests {
     #[test]
     fn errors() {
         assert!(CanLog::parse("hello\nworld\n", false).is_err());
+    }
+
+    #[test]
+    fn timer_format_both_encodings_restart_and_untimed() {
+        let text = "H: 364 7F 00 00 00 00 00 03 00	Timer: 53
+L: 048 00 00 00 07 00 00 00 00	Timer: 84
+
+L: 06B 03 D1 00 03 81 40 3F 00
+H: 2ED 00 B7 40 84 FC 25 00 00	Timer: 90
+H: 2ED 00 B7 40 84 FC 25 00 00	Timer: 35
+";
+        let mut bytes = vec![0xFF, 0xFE];
+        for u in text.encode_utf16() { bytes.extend_from_slice(&u.to_le_bytes()); }
+        let (l, note) = CanLog::parse_bytes_noted(&bytes, false).unwrap();
+        assert_eq!(l.frames.len(), 5, "{note}");
+        // H = MS-CAN, L = HS-CAN by default
+        assert_eq!((l.frames[0].bus, l.frames[0].id, l.frames[0].t_us), (b'A', 0x364, 53_000));
+        assert_eq!((l.frames[1].bus, l.frames[1].id, l.frames[1].t_us), (b'D', 0x048, 84_000));
+        // the untimed frame keeps the previous time
+        assert_eq!(l.frames[2].t_us, 84_000);
+        assert_eq!(l.frames[3].t_us, 90_000);
+        // the timer went back to 35 ms: new segment after the old end (90 ms) + 100 ms gap
+        assert_eq!(l.frames[4].t_us, 90_000 + 100_000 + 35_000);
+        assert!(note.contains("1 untimed") && note.contains("1 timer restart"), "{note}");
+        // UTF-8 with BOM, swap inverts the buses
+        let mut b8 = vec![0xEF, 0xBB, 0xBF];
+        b8.extend_from_slice(text.as_bytes());
+        let (l8, _) = CanLog::parse_bytes_noted(&b8, true).unwrap();
+        assert_eq!(l8.frames[0].bus, b'D');
+        assert_eq!(l8.frames.len(), 5);
     }
 }
