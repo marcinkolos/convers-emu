@@ -99,6 +99,9 @@ pub struct RadioState {
     pub changer: bool,
     /// AUX-family source announced in RX 0x1E6 B3: 0 none, 1 BT Audio (0xDB), 2 iPod (0xFB), 3 voice commands (0xAC)
     pub aux: u8,
+    /// radio volume 0..=31, sent with the radio source. The cluster shows "Volume N" in the left panel (where the range is shown)
+    /// for about 3 s after the value changes. None = no volume frame (the cluster shows the range).
+    pub volume: Option<u8>,
     /// iPod status page (index into IPOD_STATES) sent in RX 0x2E5
     pub ipod_state: u8,
     /// USB page (index into USB_STATES); the track number (`ipod_track`) and the texts are shared with the iPod
@@ -439,6 +442,7 @@ impl Default for RadioState {
             nav: NavState::default(),
             changer: false,
             aux: 0,
+            volume: None,
             ipod_state: 0,
             usb_state: 0,
             bt_state: 0,
@@ -567,6 +571,13 @@ impl RadioState {
     /// Put the radio's frames into the feeder (source-specific part + navigation guidance overlay).
     pub fn push(&self, f: &mut Feeder, cd_b0: u8, cd_b1: u8) {
         self.push_source(f, cd_b0, cd_b1);
+        if let Some(v) = self.volume {
+            // volume frame: B1[7:3] = volume; the low bits must be 0 (other values are the CD / source state bits).
+            // Only the radio source carries it; the cluster shows the popup when the value changes.
+            if self.enabled && !self.cd_source && !self.changer && self.aux == 0 && !self.phone {
+                f.set_payload(b'A', 0x2D8, &[0, (v & 0x1F) << 3, 0x10]);
+            }
+        }
         if self.nav.guidance {
             // guidance needs: RX 0x1E6 B4[5:4] = 2 (TMC label; the panel also works without it), RX 0x2E4 B0[7:6] = 1, RX 0x4DB value (B0[7:3]) with bits 0 and 2 set (0x28), then the 0x22 messages
             let mut p = f.get_payload(b'A', 0x1E6).unwrap_or(vec![0, 0, 0x04, 0, 0]);

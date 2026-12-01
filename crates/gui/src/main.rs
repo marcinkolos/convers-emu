@@ -475,6 +475,24 @@ impl eframe::App for App {
                         let _ = self.tx.send(Cmd::Reset(Some(std::path::PathBuf::from(&self.eeprom_path))));
                     }
                 }
+                egui::CollapsingHeader::new("Radio volume / language").default_open(true).show(ui, |ui| {
+                    let mut shown = self.car.radio.volume.is_some();
+                    if ui.checkbox(&mut shown, "radio volume shown in the left panel (\"Volume N\")").on_hover_text("RX 0x2D8 B1[7:3] = volume (0..31), sent with the radio source (needs the multimedia unit). The cluster shows the volume where the range is shown, for about 3 s after the value changes.").changed() {
+                        self.car.radio.volume = if shown { Some(5) } else { None };
+                        changed = true;
+                    }
+                    if let Some(v) = self.car.radio.volume.as_mut() {
+                        if ui.add(egui::Slider::new(v, 0..=31).text("volume")).changed() {
+                            changed = true;
+                        }
+                    }
+                    if ui.checkbox(&mut self.car.polish_language, "Polish language (as-built EE 0x160 = 0x19) - resets the emulator").on_hover_text("Patches the EEPROM image before boot (reset needed). All texts in Polish, e.g. \"Głośność 5\" with the volume.").changed() {
+                        changed = true;
+                        let p = if self.eeprom_path.trim().is_empty() { None } else { Some(std::path::PathBuf::from(self.eeprom_path.trim())) };
+                        let _ = self.tx.send(Cmd::Car(self.car.clone()));
+                        let _ = self.tx.send(Cmd::Reset(p));
+                    }
+                });
                 egui::CollapsingHeader::new("Multimedia unit (bus A): source Radio / CD").default_open(true).show(ui, |ui| {
                     ui.horizontal(|ui| {
                         changed |= ui.checkbox(&mut self.car.media, "multimedia unit (bus A)").on_hover_text("RX 0x2E3 = 2, RX 0x4D0 B0 = 0x50: Radio + Auxiliary input in the main menu. Needs the gateway-enabled EEPROM: use the button below").changed();

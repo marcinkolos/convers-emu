@@ -193,6 +193,8 @@ pub struct CarState {
     pub parking: bool,
     pub pdc_rear: [u8; 4],
     pub pdc_front: [u8; 4],
+    /// Polish language (as-built: EE 0x160 = 0x19 selects language 8; needs a reset)
+    pub polish_language: bool,
     /// tyre pressure monitor fitted (as-built, set by `System::set_asbuilt`)
     pub tpms: bool,
     /// per wheel [front left, front right, rear right, rear left] (RX 0x280 B6/B7, 3 bits each): 0 OK, 1 "Check .. tyre", 2 "Check .. tyre !" (OK popup), 3 sensor invalid (no warning)
@@ -292,7 +294,7 @@ pub const PULSES_PER_KM: f64 = 50_000.0;
 
 impl Default for CarState {
     fn default() -> Self {
-        CarState { power_mode: 0, speed_kmh: 0.0, rpm_raw: 0, fuel_raw: 0x200, coolant_c: 80, mode_110: 0, ambient_c: Some(20.0), battery_v: 12.6, distance: false, boot_open: false, bonnet_open: false, door_open: [false; 4], bits: 0, ptc: 0, lights: 0, clock: Some(days_from_civil(2026, 11, 26) * 86400 + 12 * 3600), clock_run: true, clock_serial: 1, media: false, full_media: false, disc: 0, cd_state: 3, parking: false, pdc_rear: [0; 4], pdc_front: [0; 4], tpms: false, tyres: [0; 4], tpms_flags: 0, speed_limiter_fitted: false, speed_limiter: 0, cruise_fitted: false, cruise: 0, acc_fitted: false, acc_set_kmh: 0.0, acc_gap: 3, acc_override: false, acc_collision: false, acc_warn: 0, alarm_fitted: false, alarm_reduced: false, alarm_triggered: false, alarm_service: false, heater_fitted: false, heater_on: false, tyre_bar: [2.4, 2.4, 2.2, 2.2], radio: crate::radio::RadioState::default() }
+        CarState { power_mode: 0, speed_kmh: 0.0, rpm_raw: 0, fuel_raw: 0x200, coolant_c: 80, mode_110: 0, ambient_c: Some(20.0), battery_v: 12.6, distance: false, boot_open: false, bonnet_open: false, door_open: [false; 4], bits: 0, ptc: 0, lights: 0, clock: Some(days_from_civil(2026, 11, 26) * 86400 + 12 * 3600), clock_run: true, clock_serial: 1, media: false, full_media: false, disc: 0, cd_state: 3, parking: false, pdc_rear: [0; 4], pdc_front: [0; 4], tpms: false, tyres: [0; 4], tpms_flags: 0, speed_limiter_fitted: false, speed_limiter: 0, cruise_fitted: false, cruise: 0, acc_fitted: false, acc_set_kmh: 0.0, acc_gap: 3, acc_override: false, acc_collision: false, acc_warn: 0, alarm_fitted: false, alarm_reduced: false, alarm_triggered: false, alarm_service: false, heater_fitted: false, heater_on: false, polish_language: false, tyre_bar: [2.4, 2.4, 2.2, 2.2], radio: crate::radio::RadioState::default() }
     }
 }
 

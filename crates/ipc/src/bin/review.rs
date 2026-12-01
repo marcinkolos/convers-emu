@@ -154,5 +154,42 @@ fn main() {
         let got = format!("list page msg {}, '{first}' in RAM: {found}", msg(&sys, 3));
         check(&format!("phone: {name}"), found && msg(&sys, 3) == 28, got, &mut fails);
     }
+    // 12. radio volume: "Volume N" replaces the range for about 3 s after the value changes (RAM: 0x40001A14 volume, 0x40008CFB selector status)
+    {
+        let mut sys = System::from_firmware(&fw, Some(&gw)).unwrap();
+        let mut c = car(false, false);
+        c.media = true; c.radio.enabled = true; c.radio.aux = 0; c.radio.cd_source = false;
+        sys.apply_car(&c);
+        sys.run_ms(6000.0);
+        let before = (sys.peek(0x4000_1A14, 1), sys.peek(0x4000_8CFB, 1));
+        check("volume: no volume popup without a volume", before.1 != 0x11, format!("volume {} status {:#04x}", before.0, before.1), &mut fails);
+        c.radio.volume = Some(5);
+        sys.apply_car(&c);
+        sys.run_ms(1500.0);
+        let shown = (sys.peek(0x4000_1A14, 1), sys.peek(0x4000_8CFB, 1));
+        check("volume: 'Volume 5' shown after the change", shown == (5, 0x11), format!("volume {} status {:#04x}", shown.0, shown.1), &mut fails);
+        sys.run_ms(4000.0);
+        let later = sys.peek(0x4000_8CFB, 1);
+        check("volume: popup gone after ~3 s (range again)", later != 0x11, format!("status {later:#04x}"), &mut fails);
+        c.radio.volume = Some(6);
+        sys.apply_car(&c);
+        sys.run_ms(1500.0);
+        let again = (sys.peek(0x4000_1A14, 1), sys.peek(0x4000_8CFB, 1));
+        check("volume: a new value shows again", again == (6, 0x11), format!("volume {} status {:#04x}", again.0, again.1), &mut fails);
+    }
+    // 13. Polish language: EE 0x160 = 0x19 (language 8) before boot
+    {
+        let mut ee = fw.eeprom(Some(std::path::Path::new("gateway"))).unwrap();
+        ee[0x160] = 0x19;
+        let mut sys = System::new(&fw.main, &fw.flash, ee);
+        sys.set_wheel_key(None);
+        let mut c = car(false, false);
+        c.media = true; c.radio.enabled = true; c.radio.volume = Some(5);
+        sys.apply_car(&c);
+        sys.run_ms(6000.0);
+        sys.run_ms(1500.0);
+        let lang = sys.peek(0x4000_7DC3, 1);
+        check("Polish language: language index 8 after boot", lang == 8, format!("language RAM {lang}"), &mut fails);
+    }
     println!("{}", if fails == 0 { "ALL PASS".to_string() } else { format!("{fails} FAILED") });
 }

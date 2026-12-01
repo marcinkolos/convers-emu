@@ -370,7 +370,7 @@ pub struct System {
     usb_info_sent: bool,
     phone_flags_sent: Option<bool>,
     asbuilt_saved: Vec<(usize, u8)>,
-    asbuilt_applied: (bool, bool, bool, bool, bool, bool),
+    asbuilt_applied: (bool, bool, bool, bool, bool, bool, bool),
     cd_bits: (u8, u8),
     last_key_ms: f64,
     /// CAN log replay (HS-CAN + MS-CAN) and whether the built-in radio / multimedia emulation is paused while it plays
@@ -397,7 +397,7 @@ impl System {
         cpu.cpsr = MODE_SVC | F_I | F_F;
         cpu.pc = RESET_ENTRY;
         let feeder = scenario::Feeder::new();
-        let mut s = System { cpu, bus, feeder, media_patch: None, radio: radio::RadioState::default(), radio_link: radio::RadioLink::default(), radio_gui_band: 0, radio_gui_preset: 0, list_seen: None, ipod_page_seen: false, phone_seq_ms: -1.0, nav_guid_ms: -1e9, nav_gui_last: false, voice_sent: None, voice_ms: -1e9, usb_info_sent: false, phone_flags_sent: None, asbuilt_saved: vec![], asbuilt_applied: (false, false, false, false, false, false), cd_bits: (0, 0), last_key_ms: -1e9, replay: None, replay_mute_radio: true, alarm_request: None, alarm_067: 0 };
+        let mut s = System { cpu, bus, feeder, media_patch: None, radio: radio::RadioState::default(), radio_link: radio::RadioLink::default(), radio_gui_band: 0, radio_gui_preset: 0, list_seen: None, ipod_page_seen: false, phone_seq_ms: -1.0, nav_guid_ms: -1e9, nav_gui_last: false, voice_sent: None, voice_ms: -1e9, usb_info_sent: false, phone_flags_sent: None, asbuilt_saved: vec![], asbuilt_applied: (false, false, false, false, false, false, false), cd_bits: (0, 0), last_key_ms: -1e9, replay: None, replay_mute_radio: true, alarm_request: None, alarm_067: 0 };
         s.bus.update_irq(0);
         s
     }
@@ -475,8 +475,8 @@ impl System {
     /// * cruise control pages; adaptive cruise (ACC) pages
     /// * alarm menu; park heater (Webasto)
     /// The original bytes are restored when an option is switched off.
-    pub fn set_asbuilt(&mut self, tpms: bool, limiter: bool, cruise: bool, acc: bool, alarm: bool, heater: bool) {
-        if (tpms, limiter, cruise, acc, alarm, heater) == self.asbuilt_applied {
+    pub fn set_asbuilt(&mut self, tpms: bool, limiter: bool, cruise: bool, acc: bool, alarm: bool, heater: bool, polish: bool) {
+        if (tpms, limiter, cruise, acc, alarm, heater, polish) == self.asbuilt_applied {
             return;
         }
         let saved = std::mem::take(&mut self.asbuilt_saved);
@@ -502,6 +502,10 @@ impl System {
             // alarm menu (as-built values above)
             patches.extend([(0x150, 2, 0xFF), (0x15A, 2, 0xFF), (0x136, 0x01, 0)]);
         }
+        if polish {
+            // language selector: the cluster derives the language from the market code (EE 0x160 = 0x19 -> language 8, Polish)
+            patches.extend([(0x160, 0x19, 0xFF)]);
+        }
         if heater {
             // park heater (as-built value above)
             patches.extend([(0x153, 3, 0xFF), (0x135, 0x08, 0)]);
@@ -513,11 +517,11 @@ impl System {
             self.bus.i2c.eeprom[a] = new;
             self.poke(0x4000_0024 + a as u32, 1, new as u32);
         }
-        self.asbuilt_applied = (tpms, limiter, cruise, acc, alarm, heater);
+        self.asbuilt_applied = (tpms, limiter, cruise, acc, alarm, heater, polish);
     }
 
     pub fn apply_car(&mut self, car: &scenario::CarState) {
-        self.set_asbuilt(car.tpms, car.speed_limiter_fitted, car.cruise_fitted, car.acc_fitted, car.alarm_fitted, car.heater_fitted);
+        self.set_asbuilt(car.tpms, car.speed_limiter_fitted, car.cruise_fitted, car.acc_fitted, car.alarm_fitted, car.heater_fitted, car.polish_language);
         car.push(&mut self.feeder);
         // radio: the cluster's list requests switch the band, so the GUI band only takes effect when the GUI changed it
         let band = self.radio.band;

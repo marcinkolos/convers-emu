@@ -1,5 +1,5 @@
 //! Headless runner: boots the firmware, runs a driving scenario, prints statistics and writes screenshots.
-//!   headless [--firmware DIR] [--seconds N] [--no-drive] [--out file.png] [--eeprom path] [--ambient C] [--battery V] [--distance] [--clock HH:MM] [--kmh N] [--strip]
+//!   headless [--firmware DIR] [--seconds N] [--no-drive] [--out file.png] [--eeprom path] [--ambient C] [--battery V] [--distance] [--clock HH:MM] [--kmh N] [--strip] [--volume N]
 use ipc::scenario::CarState;
 use ipc::firmware::Firmware;
 use ipc::System;
@@ -36,6 +36,7 @@ fn main() {
         car.ambient_c = get("--ambient").and_then(|s| s.parse().ok());
         if let Some(v) = get("--battery").and_then(|s| s.parse().ok()) { car.battery_v = v; }
         car.distance = args.iter().any(|a| a == "--distance");
+        if let Some(v) = get("--volume").and_then(|s| s.parse::<u8>().ok()) { car.media = true; car.radio.enabled = true; car.radio.volume = Some(v); }
         sys.apply_car(&car);
     }
     if let Some(c) = get("--clock") {
