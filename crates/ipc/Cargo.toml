@@ -1,0 +1,9 @@
+[package]
+name = "ipc"
+version = "0.1.0"
+edition = "2024"
+license = "PolyForm-Noncommercial-1.0.0"
+
+[dependencies]
+arm7 = { path = "../arm7" }
+png = "0.17"

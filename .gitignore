@@ -1,0 +1,4 @@
+/target
+/firmware/
+*.png
+recording.log
