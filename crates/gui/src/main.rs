@@ -943,6 +943,11 @@ impl eframe::App for App {
                         }
                     }
                 });
+                egui::CollapsingHeader::new("Engine status").default_open(true).show(ui, |ui| {
+                    if ui.checkbox(&mut self.car.engine_fault, "engine fault: 'Engine malfunction' (RX 0x220 B2 bits 2-3 = 0)").on_hover_text("The engine status part of RX 0x220 is marked invalid; the cluster shows the Engine malfunction popup (message 115).").changed() {
+                        changed = true;
+                    }
+                });
                 egui::CollapsingHeader::new("Warnings / popups (CAN bits)").show(ui, |ui| {
                     for (n, (label, id, byte, bit)) in SIGNAL_BITS.iter().enumerate() {
                         if label.starts_with("lamp") {

@@ -191,5 +191,22 @@ fn main() {
         let lang = sys.peek(0x4000_7DC3, 1);
         check("Polish language: language index 8 after boot", lang == 8, format!("language RAM {lang}"), &mut fails);
     }
+    // 14. engine fault: RX 0x220 B2 bits 2..3 = 0 -> "Engine malfunction" (message 115), valid again -> cleared
+    {
+        let mut sys = System::from_firmware(&fw, Some(&gw)).unwrap();
+        let mut c = car(false, false);
+        sys.apply_car(&c);
+        sys.run_ms(6000.0);
+        c.engine_fault = true;
+        sys.apply_car(&c);
+        sys.run_ms(3000.0);
+        let m = msg(&sys, 2);
+        check("engine fault: 'Engine malfunction' (115)", m == 115, format!("slot2 msg {m} (want 115)"), &mut fails);
+        c.engine_fault = false;
+        sys.apply_car(&c);
+        sys.run_ms(3000.0);
+        let m = msg(&sys, 2);
+        check("engine fault cleared: back to the range line", m != 115, format!("slot2 msg {m}"), &mut fails);
+    }
     println!("{}", if fails == 0 { "ALL PASS".to_string() } else { format!("{fails} FAILED") });
 }

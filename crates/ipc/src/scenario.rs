@@ -206,6 +206,8 @@ pub struct CarState {
     pub pdc_front: [u8; 4],
     /// Polish language (as-built: EE 0x160 = 0x19 selects language 8; needs a reset)
     pub polish_language: bool,
+    /// engine status invalid (RX 0x220 B2 bits 2..3 = 0): the cluster shows 'Engine malfunction' (message 115)
+    pub engine_fault: bool,
     /// tyre pressure monitor fitted (as-built, set by `System::set_asbuilt`)
     pub tpms: bool,
     /// per wheel [front left, front right, rear right, rear left] (RX 0x280 B6/B7, 3 bits each): 0 OK, 1 "Check .. tyre", 2 "Check .. tyre !" (OK popup), 3 sensor invalid (no warning)
@@ -305,7 +307,7 @@ pub const PULSES_PER_KM: f64 = 50_000.0;
 
 impl Default for CarState {
     fn default() -> Self {
-        CarState { power_mode: 0, speed_kmh: 0.0, rpm_raw: 0, fuel_raw: 0x200, coolant_c: 80, mode_110: 0, ambient_c: Some(20.0), battery_v: 12.6, distance: false, boot_open: false, bonnet_open: false, door_open: [false; 4], bits: 0, ptc: 0, lights: 0, clock: Some(days_from_civil(2026, 11, 26) * 86400 + 12 * 3600), clock_run: true, clock_serial: 1, media: false, full_media: false, disc: 0, cd_state: 3, parking: false, pdc_rear: [0; 4], pdc_front: [0; 4], tpms: false, tyres: [0; 4], tpms_flags: 0, speed_limiter_fitted: false, speed_limiter: 0, cruise_fitted: false, cruise: 0, acc_fitted: false, acc_set_kmh: 0.0, acc_gap: 3, acc_override: false, acc_collision: false, acc_warn: 0, alarm_fitted: false, alarm_reduced: false, alarm_triggered: false, alarm_service: false, heater_fitted: false, heater_on: false, polish_language: false, tyre_bar: [2.4, 2.4, 2.2, 2.2], radio: crate::radio::RadioState::default() }
+        CarState { power_mode: 0, speed_kmh: 0.0, rpm_raw: 0, fuel_raw: 0x200, coolant_c: 80, mode_110: 0, ambient_c: Some(20.0), battery_v: 12.6, distance: false, boot_open: false, bonnet_open: false, door_open: [false; 4], bits: 0, ptc: 0, lights: 0, clock: Some(days_from_civil(2026, 11, 26) * 86400 + 12 * 3600), clock_run: true, clock_serial: 1, media: false, full_media: false, disc: 0, cd_state: 3, parking: false, pdc_rear: [0; 4], pdc_front: [0; 4], tpms: false, tyres: [0; 4], tpms_flags: 0, speed_limiter_fitted: false, speed_limiter: 0, cruise_fitted: false, cruise: 0, acc_fitted: false, acc_set_kmh: 0.0, acc_gap: 3, acc_override: false, acc_collision: false, acc_warn: 0, alarm_fitted: false, alarm_reduced: false, alarm_triggered: false, alarm_service: false, heater_fitted: false, heater_on: false, polish_language: false, engine_fault: false, tyre_bar: [2.4, 2.4, 2.2, 2.2], radio: crate::radio::RadioState::default() }
     }
 }
 
@@ -334,13 +336,14 @@ impl CarState {
         // RX 0x220 B2 bits 2 and 3 = signal-valid flags of the engine-status part of this message: if they are missing (or the message times out)
         // the cluster raises 'Engine malfunction' (warning entry 13), verified on screen.
         // RX 0x220: outside temperature, raw10 = (B6&3)<<8 | B7, degC = raw/4 - 128, valid when B6 bit5 is set (verified on screen)
+        let b2 = if self.engine_fault { 0x00 } else { 0x0C };
         match self.ambient_c {
             Some(t) => {
                 let raw = (((t + 128.0) * 4.0).round() as i32).clamp(0, 1023) as u16;
-                f.set_payload(b'D', 0x220, &[0, 0, 0x0C, 0, 0, 0, 0xE0 | (raw >> 8) as u8, raw as u8]);
+                f.set_payload(b'D', 0x220, &[0, 0, b2, 0, 0, 0, 0xE0 | (raw >> 8) as u8, raw as u8]);
             }
             None => {
-                f.set_payload(b'D', 0x220, &[0, 0, 0x0C, 0, 0, 0, 0, 0]);
+                f.set_payload(b'D', 0x220, &[0, 0, b2, 0, 0, 0, 0, 0]);
             }
         }
         // RX 0x06B byte 6: bits 0..3 = doors closed, bit4 = luggage compartment closed, bit5 = bonnet closed (0 = open -> pictogram/warning)
